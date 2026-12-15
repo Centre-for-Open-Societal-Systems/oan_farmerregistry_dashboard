@@ -24,3 +24,23 @@ its own service-account token; browser tokens are never forwarded to it.
 Deploy only after the registry pipeline's ownership, backup, hook-rehearsal and
 environment checks pass. The registry's staging deployment guards remain in
 force. Merging this repository does not deploy the dashboard.
+
+## Production (from `main`)
+
+Production takes the immutable image UAT ran; nothing is rebuilt from `main`.
+
+1. Promote `develop` → `staging` → `main` with merge commits. On `main`, the
+   production gate (`ci/check_promotion.sh main`) passes only when main's tree is
+   the tree of a `staging` commit, and archives `reports/release.json`.
+2. The farmer-registry gated operator job reads the digest staging runs, requires
+   its `org.opencontainers.image.revision` tree to equal main's tree, and copies
+   that digest, unchanged, to `eoan/farmer-registry/dashboard-ui:main-<commit12>`.
+   It proposes a prod pin by digest, committed to farmer-registry through pull requests.
+3. The gated prod job deploys the pin after release approval and verifies the
+   rollout: the running pod's imageID equals the pinned digest, `/api/health`
+   answers, and anonymous dashboard and API access is refused.
+
+Status: prod (ATI) has no dashboard UI release yet. Steps 2 and 3 need the
+farmer-registry job, an ATI release with its values (IAM client, Secret, Master
+Data URL, ingress) and the dashboard client in ATI's staff realm. Until they
+exist, the gate on `main` only guarantees what such a release may run.
