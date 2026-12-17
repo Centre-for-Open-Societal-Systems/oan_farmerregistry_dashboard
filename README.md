@@ -22,6 +22,8 @@ The dashboard needs:
 
 - the registry's **dashboard-api** (`DASHBOARD_API_URL`), which serves the chart
   rows from the registry's reporting views;
+- **Master Data** (`MASTER_DATA_URL`), whose public catalogue holds the OAN
+  geography: the locations in the filters and the map boundaries;
 - the registry's **IAM** (`IAM_URL`) for login and roles. For UI work without
   one, set `AUTH_ENABLED=false` (never in a deployment).
 
@@ -60,5 +62,35 @@ npm run build
 | `server/data/` | chart catalog, `ChartSource` and the cache |
 | `server/auth/session.ts`, `proxy.ts` | session and role check |
 | `iam/` | IAM catalog and registration script |
-| `server/geo-catalog.ts`, `data/`, `scripts/build-geo-catalog.mjs` | location catalog behind the filters |
+| `server/master-data.ts`, `server/geo-catalog.ts`, `server/boundaries.ts` | geography from Master Data: filter catalog and map boundaries |
 | Owning registry repository | image verification/build, Helm, environment configuration and deployment |
+
+## Continuous validation
+
+See [ci/README.md](ci/README.md) for Node 24 lint/type checks, IAM tests,
+production builds and validation-only Jenkins/GitHub checks.
+[docs/ci.md](docs/ci.md) specifies required client-credentials and Master Data
+configuration. Publishing and deployment remain with the owning registry.
+
+## Branches, environments and promotion
+
+| Branch | Purpose | Deploys to |
+| --- | --- | --- |
+| `develop` | Integration branch. Every change is a pull request into `develop`. | New Dev |
+| `staging` | What runs on staging. Changes only through a promotion pull request. | staging |
+| `main` | Released code; release tags are cut here. | (release) |
+
+1. Branch from `develop` (`feat/...`, `fix/...`, `ci/...`, `docs/...`) and open the pull request against `develop`. Merge once the checks are green and the change is reviewed.
+2. The merge builds and delivers to New Dev automatically.
+3. **Promotion:** a maintainer opens one pull request `develop` → `staging` and merges it with a merge commit (no squash or rebase, so `staging` keeps the commits New Dev ran). The push to `staging` builds and delivers to staging. Staging builds are started only by that push, never by a branch scan.
+4. Never commit to `staging` directly. A fix goes into `develop` first and is promoted.
+5. Release: pull request `staging` → `main` after staging sign-off, then tag.
+
+Requested protection for `develop` and `staging` (set by an organisation admin): pull request required, checks green, no force push, no deletion. The default branch should be `develop`.
+
+**This repository**
+
+- Jenkins job: OAN Registries & Dashboard » oan_farmerregistry_dashboard (checks only)
+- `develop`: checks; the farmer-registry develop build packages the UI image and deploys it to New Dev
+- `staging`: checks; the staging UI is the image pinned in oan-helm `environments/staging/values/farmer-dashboard.yaml`. Promote together with farmer-registry and repin that value to the image New Dev ran
+- Versions: built by the owning registry pipeline as `dashboard-api` / `dashboard-ui` with the registry's version (`<version>-develop.<build>`)
